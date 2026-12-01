@@ -1,44 +1,39 @@
-/**
- * GitLab API wrapper
- */
-
-const axios = require('axios');
-
-const GITLAB_API_URL = 'https://gitlab.com/api/v4';
-const API_TOKEN = process.env.GITLAB_API_TOKEN;
-const PROJECT_ID = process.env.GITLAB_PROJECT_ID;
+import axios from 'axios';
 
 const gitlab = axios.create({
-  baseURL: GITLAB_API_URL,
-  headers: {
-    'Authorization': `Bearer ${API_TOKEN}`,
-    'Content-Type': 'application/json'
-  }
+  baseURL: 'https://gitlab.lnu.se/api/v4',
+  timeout: 10000,
+  maxRedirects: 0
 });
 
-async function getIssues() {
-  try {
-    const response = await gitlab.get(`/projects/${PROJECT_ID}/issues`);
-    return response.data;
-  } catch (error) {
-    console.error('Error fetching issues:', error);
-    throw error;
-  }
+function projectRequest() {
+  const { GITLAB_PROJECT_ID: id, GITLAB_API_TOKEN: token } = process.env;
+  if (!id || !token) throw new Error('GitLab project ID or token is missing');
+  return { path: '/projects/' + encodeURIComponent(id), headers: { Authorization: 'Bearer ' + token } };
 }
 
-async function createWebhook(callbackUrl) {
-  try {
-    const response = await gitlab.post(`/projects/${PROJECT_ID}/hooks`, {
-      url: callbackUrl,
-      issues_events: true,
-      token: process.env.WEBHOOK_SECRET,
-      enable_ssl_verification: true
+export async function getIssues() {
+  const { path, headers } = projectRequest();
+  const issues = [];
+  let page = '1';
+  while (page) {
+    const response = await gitlab.get(path + '/issues', {
+      headers,
+      params: { per_page: 100, page }
     });
-    return response.data;
-  } catch (error) {
-    console.error('Error creating webhook:', error);
-    throw error;
+    issues.push(...response.data);
+    page = response.headers['x-next-page'];
   }
+  return issues;
 }
 
-module.exports = { getIssues, createWebhook };
+export async function createWebhook(callbackUrl) {
+  const { path, headers } = projectRequest();
+  const response = await gitlab.post(path + '/hooks', {
+    url: callbackUrl,
+    issues_events: true,
+    token: process.env.WEBHOOK_SECRET,
+    enable_ssl_verification: true
+  }, { headers });
+  return response.data;
+}

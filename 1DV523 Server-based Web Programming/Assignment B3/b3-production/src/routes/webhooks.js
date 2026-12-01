@@ -1,31 +1,20 @@
-/**
- * Webhook handler
- */
-const express = require('express');
-const router = express.Router();
-const { broadcast } = require('../app');
+import express from 'express';
 
-router.post('/issues', (req, res) => {
-  const event = req.headers['x-gitlab-event'];
-  const payload = req.body;
-  
-  // Process different issue events
-  switch (payload.object_attributes.action) {
-    case 'open':
-      broadcast({ type: 'issue_opened', issue: payload.object_attributes });
-      break;
-    case 'update':
-      broadcast({ type: 'issue_updated', issue: payload.object_attributes });
-      break;
-    case 'close':
-      broadcast({ type: 'issue_closed', issue: payload.object_attributes });
-      break;
-    case 'reopen':
-      broadcast({ type: 'issue_reopened', issue: payload.object_attributes });
-      break;
-  }
-  
-  res.status(200).send('OK');
-});
+// Mount this router behind webhook authentication when the endpoint is enabled.
+export function createWebhookRouter(broadcast) {
+  const router = express.Router();
+  const types = new Map([
+    ['open', 'issue_opened'], ['update', 'issue_updated'],
+    ['close', 'issue_closed'], ['reopen', 'issue_reopened']
+  ]);
 
-module.exports = router;
+  router.post('/issues', (req, res) => {
+    const issue = req.body?.object_attributes;
+    const type = types.get(issue?.action);
+    if (req.body?.object_kind === 'issue' && type) {
+      broadcast({ type, issue });
+    }
+    res.sendStatus(200);
+  });
+  return router;
+}

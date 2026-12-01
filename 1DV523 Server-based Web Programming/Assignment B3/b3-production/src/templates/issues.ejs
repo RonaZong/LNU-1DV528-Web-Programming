@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GitLab issues</title>
+</head>
+<body>
+  <main>
+    <h1>GitLab issues</h1>
+    <% if (issues.length === 0) { %>
+      <p>No issues yet.</p>
+    <% } else { %>
+      <ul>
+        <% for (const issue of issues) { %>
+          <li>#<%= issue.iid %> <%= issue.title %> (<%= issue.state %>)</li>
+        <% } %>
+      </ul>
+    <% } %>
+  </main>
+</body>
+</html>
