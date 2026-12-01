@@ -1,5 +1,49 @@
 # B3 Production Server with Real-Time Web
 
+## Local development (Windows with Git Bash)
+
+Use Node.js 24.x. Open Git Bash in the `b3-production` directory.
+On first setup, install the versions recorded in the lockfile:
+
+```bash
+npm ci
+```
+
+In each new terminal session, set the GitLab project ID and enter a valid personal access token with `read_api` scope and access to the project.
+Project `50234` is the course `maintainer/webhook-integration` project containing the Issues displayed by this application. Use your own project ID for another setup.
+Run these commands one line at a time, without trailing backslashes:
+
+```bash
+export GITLAB_PROJECT_ID='50234'
+read -rs -p 'GitLab token: ' GITLAB_API_TOKEN; echo
+export GITLAB_API_TOKEN
+npm run dev
+```
+
+Paste the token at the prompt and press Enter. Input is hidden. Keep the token private and out of Git. The existing `.env` file is tracked by this repository, so do not put real credentials in it.
+
+Open the URL printed by the server, normally `http://127.0.0.1:3000/`, and keep the terminal running. The home page fetches Issues from GitLab and renders them as HTML. Refresh the page to fetch the latest Issues.
+
+Press Ctrl+C to stop the server. In the same terminal, `npm run dev` starts it again with the exported variables. After closing the terminal or restarting the computer, repeat the configuration commands above. If you change a token, stop the server and restart it from the terminal containing the new value.
+
+### Troubleshooting GitLab access
+
+If the page displays `Could not load GitLab issues. Check the server terminal.`, look for `GitLab issues request failed:` in the terminal.
+
+| Terminal message | Check |
+| --- | --- |
+| `GitLab project ID or token is missing` | Set and export both variables in the terminal that starts Node. |
+| `401` | Check whether the token is valid and has expired. Enter a valid token and restart. |
+| `403` | Check the token scope and the account's permission to read the project. |
+| `404` | Check the project ID and whether the account can access that project. |
+| A timeout or connection error | Check connectivity to `gitlab.lnu.se`. |
+
+## Production setup notes
+
+The server configuration notes below describe deployment work. They contain
+older example paths and commands and require review before use with the current
+`app.mjs` entry point. Local development uses the instructions above.
+
 ## Project Overview
 
 This project implements a Node.js application that integrates with GitLab Webhooks. It listens for issue-related events and provides real-time updates to connected clients via WebSockets. The application also fetches and displays a list of issues from a GitLab repository.
@@ -14,7 +58,7 @@ This project implements a Node.js application that integrates with GitLab Webhoo
 
 ## Prerequisites
 
-- Node.js (v16 or later)
+- Node.js 24.x
 - GitLab account with a repository and API access token
 - Nginx installed on the production server
 - PM2 for process management
@@ -130,7 +174,7 @@ server {
 
         server_name cscloud9-108.lnu.se;
     return 404; # managed by Certbot
-
+}
 ```
 
 ```bash

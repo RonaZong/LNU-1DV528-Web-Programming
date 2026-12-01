@@ -4,19 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GitLab issues</title>
+  <script src="/client.js" defer></script>
 </head>
 <body>
   <main>
     <h1>GitLab issues</h1>
-    <% if (issues.length === 0) { %>
-      <p>No issues yet.</p>
-    <% } else { %>
-      <ul>
+    <p id="connection-status" role="status">Connecting WebSocket…</p>
+    <p id="update-status" role="status"></p>
+    <p id="issues-empty" <%= issues.length ? 'hidden' : '' %>>No issues yet.</p>
+      <ul id="issues-list">
         <% for (const issue of issues) { %>
           <li>#<%= issue.iid %> <%= issue.title %> (<%= issue.state %>)</li>
         <% } %>
       </ul>
-    <% } %>
   </main>
 </body>
 </html>

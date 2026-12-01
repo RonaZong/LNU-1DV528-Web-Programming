@@ -1,49 +1,14 @@
-import WebSocket, { WebSocketServer } from "ws";
+import { WebSocketServer } from 'ws';
 
-const wsServer = new WebSocketServer({
-  noServer: true,
-  clientTracking: true,
-});
-export default wsServer;
+export function attachWebSocketServer(server) {
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16384 });
 
-wsServer.on("connection", (ws) => {
-  console.log("Connection received. Adding client.");
-  wsServer.broadcastExceptSelf(
-    ws,
-    `New client connected (${wsServer.clients.size}).`
-  );
-
-  ws.on("message", (data) => {
-    console.log(`ws got: ${data}`);
-
-    // echo server
-    // ws.send(data)
-
-    // broadcast server
-    wsServer.broadcastExceptSelf(ws, data);
+  wss.on('connection', (socket) => {
+    console.log('WebSocket client connected');
+    socket.send(JSON.stringify({ type: 'connected' }));
+    socket.on('close', () => console.log('WebSocket client disconnected'));
+    socket.on('error', (error) => console.error('WebSocket error:', error.message));
   });
 
-  ws.on("close", () => console.info("Client closed connection"));
-  ws.on("error", console.error);
-});
-
-/**
- * Broadcast a message to all clients.
- *
- * @param {object} ws the current ws client
- * @param {string} data  the message to broadcast
- */
-wsServer.broadcastExceptSelf = (ws, data) => {
-  let clients = 0;
-
-  wsServer.clients.forEach((client) => {
-    // if (client !== ws && client.readyState === WebSocket.OPEN) {
-    if (client.readyState === WebSocket.OPEN) {
-      clients++;
-      client.send(data);
-    }
-  });
-  console.log(
-    `Broadcasted data to ${clients} (${wsServer.clients.size}) clients.`
-  );
-};
+  return wss;
+}
