@@ -189,4 +189,4 @@ After changes to the code or `.env`, run `pm2 restart b3-production`. Use
    the open homepage updated without a manual refresh.
 4. Record the verified public URL here for grading.
 
-Production URL: pending deployment.
+Production URL: https://cscloud9-108.lnu.se/
