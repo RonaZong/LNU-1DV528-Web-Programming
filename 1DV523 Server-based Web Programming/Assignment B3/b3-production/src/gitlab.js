@@ -6,8 +6,8 @@ const gitlab = axios.create({
   maxRedirects: 0
 });
 
-function projectRequest() {
-  const { GITLAB_PROJECT_ID: id, GITLAB_API_TOKEN: token } = process.env;
+function projectRequest(token = process.env.GITLAB_API_TOKEN) {
+  const { GITLAB_PROJECT_ID: id } = process.env;
   if (!id || !token) throw new Error('GitLab project ID or token is missing');
   return { path: '/projects/' + encodeURIComponent(id), headers: { Authorization: 'Bearer ' + token } };
 }
@@ -25,6 +25,13 @@ export async function getIssues() {
     page = response.headers['x-next-page'];
   }
   return issues;
+}
+
+export async function changeIssueState(iid, action) {
+  const token = process.env.GITLAB_WRITE_TOKEN;
+  if (!token) throw new Error('GitLab write token is missing');
+  const { path, headers } = projectRequest(token);
+  return gitlab.put(path + '/issues/' + iid, undefined, { headers, params: { state_event: action } });
 }
 
 export async function createWebhook(callbackUrl) {

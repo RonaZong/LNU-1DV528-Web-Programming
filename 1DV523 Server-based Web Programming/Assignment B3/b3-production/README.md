@@ -1,5 +1,8 @@
 # B3 Production Server with Real-Time Web
 
+This app lists issues from an LNU GitLab project. After a verified GitLab
+webhook, it notifies connected browsers over WebSocket to refresh the list.
+
 ## Local development (Windows with Git Bash)
 
 Use Node.js 24.x. Open Git Bash in the `b3-production` directory.
@@ -20,11 +23,54 @@ export GITLAB_API_TOKEN
 npm run dev
 ```
 
-Paste the token at the prompt and press Enter. Input is hidden. Keep the token private and out of Git. The existing `.env` file is tracked by this repository, so do not put real credentials in it.
+Paste the token at the prompt and press Enter. Input is hidden. You can also copy `.env.example` to `.env` and fill it in locally. Git ignores `.env`. If a real token or webhook secret was committed previously, replace it before deploying.
 
-Open the URL printed by the server, normally `http://127.0.0.1:3000/`, and keep the terminal running. The home page fetches Issues from GitLab and renders them as HTML. Refresh the page to fetch the latest Issues.
+Open the URL printed by the server, normally `http://127.0.0.1:3000/`, and keep the terminal running. The home page fetches Issues from GitLab and renders them as HTML. Refresh the page to fetch the latest issues. When a webhook is configured, the page also updates over WebSocket.
 
 Press Ctrl+C to stop the server. In the same terminal, `npm run dev` starts it again with the exported variables. After closing the terminal or restarting the computer, repeat the configuration commands above. If you change a token, stop the server and restart it from the terminal containing the new value.
+
+### Using the issue board
+
+Search by title or issue number and filter for open or closed issues. The
+board shows the live connection state and the last successful sync. Incoming
+updates keep the current search and filter. If a sync fails, the board keeps
+the last loaded issues and offers a retry.
+
+### Enable board login
+
+The board account is separate from your GitLab account. Generate a password
+hash in Git Bash from the `b3-production` directory. Choose a board password
+that is at least 12 characters long.
+
+```bash
+read -rs -p 'Board password: ' b3_board_password; echo
+printf '%s' "$b3_board_password" | node setup/hash-password.mjs
+unset b3_board_password
+```
+
+In the ignored `.env` file, set `BOARD_USERNAME` to a username of your choice
+and `BOARD_PASSWORD_HASH` to the full output from the hash command. Restart
+`npm run dev` and open the homepage. Sign in with the username and the
+password you chose. With both variables unset, local development runs without
+login. Production requires both variables.
+
+Login protects the page, the issues API, and the WebSocket connection. GitLab
+webhook requests use their separate shared secret. Sessions last up to eight
+hours and are stored in the single Node process. A process restart requires
+signing in again.
+
+### Close or reopen issues
+
+Issue editing is optional. To enable it, set `GITLAB_WRITE_TOKEN` in the
+ignored `.env` file and restart the app. Keep `GITLAB_API_TOKEN` as the
+separate read-only token. Prefer a [GitLab project access token](https://docs.gitlab.com/user/project/settings/project_access_tokens/)
+created on the issue project with the `api` scope and a role allowed to edit
+its issues. Leave the write token empty for a read-only board.
+
+After sign-in, choose **Close** or **Reopen** on an issue. The server verifies
+the session and request origin before sending the change to the configured
+GitLab project. After GitLab confirms the change, connected boards refresh
+over WebSocket. Test with a disposable issue and two open board tabs.
 
 ### Troubleshooting GitLab access
 
@@ -38,251 +84,109 @@ If the page displays `Could not load GitLab issues. Check the server terminal.`,
 | `404` | Check the project ID and whether the account can access that project. |
 | A timeout or connection error | Check connectivity to `gitlab.lnu.se`. |
 
-## Production setup notes
+## Production deployment
 
-The server configuration notes below describe deployment work. They contain
-older example paths and commands and require review before use with the current
-`app.mjs` entry point. Local development uses the instructions above.
+Use a public Ubuntu server. Point a DNS name at it and allow inbound TCP ports
+22 (SSH), 80 (HTTP), and 443 (HTTPS). Node listens on loopback only.
 
-## Project Overview
+### Connect and install prerequisites
 
-This project implements a Node.js application that integrates with GitLab Webhooks. It listens for issue-related events and provides real-time updates to connected clients via WebSockets. The application also fetches and displays a list of issues from a GitLab repository.
-
-## Features
-
-- Fetches issues from a GitLab repository using the GitLab REST API.
-- Real-time updates for issue events using WebSockets.
-- Secure webhook validation using a secret token.
-- Reverse proxy setup with Nginx for production.
-- HTTPS support for secure communication.
-
-## Prerequisites
-
-- Node.js 24.x
-- GitLab account with a repository and API access token
-- Nginx installed on the production server
-- PM2 for process management
-
-##
-
-|             |                                                                                                 |
-| ----------- | ----------------------------------------------------------------------------------------------- |
-| IP address  | 194.47.179.108                                                                                  |
-| Domain name | cscloud9-108.lnu.se                                                                             |
-| Username    | ubuntu                                                                                          |
-| Open ports  | 22, 80, 443                                                                                     |
-| Guide       | [Connect to a server](https://coursepress.lnu.se/manual/cscloud/education/03-connect-to-server) |
-
-## Step 1 - Connect to the server using SSH (over VPN)
+For a university VM, get the current hostname, username, and SSH identity
+file from the course GitLab Secrets project. Connect to LNU VPN from off campus.
+Run the SSH command on your computer, replacing the three placeholders.
 
 ```bash
-# Login using ssh key file
-ssh ubuntu@{HOST} -i the-ssh-key
-ssh ubuntu@194.47.179.108 -i xz222bb-key-pair.pem
-ssh ubuntu@cscloud9-108.lnu.se -i xz222bb-key-pair.pem
+ssh -i ~/.ssh/YOUR_PRIVATE_KEY YOUR_USER@YOUR_SSH_HOST
 ```
 
-## Step 2 - Update, Upgrade and Install Node, NPM and Git
+See the [course production server lesson](https://coursepress.lnu.se/courses/web-programming/virtual-host-with-node-server/L09_production-server/)
+and the [LNU SSH guide for Cumulus](https://coursepress.lnu.se/manual/cumulus/how-to-connect-to-a-cumulus-server/).
+Use the instructions in your Secrets project if your VM is on CSCloud.
+
+After signing in, check which tools are already installed. On Ubuntu, install
+Git and Nginx if needed.
 
 ```bash
-# Update and upgrade system
 sudo apt update
-sudo apt-get update
-sudo apt upgrade -y
-# Install Node
-curl -sL https://deb.nodesource.com/setup_18.x | sudo -E bash -
-sudo apt install -y nodejs
-# Install Git
-sudo apt-get install git
+sudo apt install git nginx
 ```
 
-## Step 3 - Install and Configure NGINX
+Install [Node.js **24.x** and npm](https://nodejs.org/en/download), then
+[PM2](https://pm2.keymetrics.io/docs/usage/quick-start/) for the deployment user.
+Install [Certbot with the Nginx plugin](https://certbot.eff.org/instructions) for
+the server's Ubuntu version. Run the application as the deployment user.
+
+The course materials also cover Docker and HTTP/2. This deployment uses PM2
+directly on Ubuntu and needs HTTP/1.1 between Nginx and Node for the WebSocket
+upgrade. It serves B3 at the root of its own hostname.
+
+### 1. Install the application
+
+Copy or clone the B3 project onto the server. In the directory containing `app.mjs`, as the deployment user, install the locked production dependencies.
 
 ```bash
-# Install Nginx
-sudo apt-get install nginx
-# Check status and reload after changes in configuration
-systemctl status nginx
-sudo systemctl start nginx
-sudo systemctl stop nginx
+bash setup/install.sh
+```
+
+Create a private configuration file and fill in the project ID, read-only
+GitLab API token, a separate webhook secret, and the two board credentials
+described above. Generate a fresh webhook
+secret locally on the server with `openssl rand -hex 32`. The app and Nginx
+template use port 3000. If you change it, update both configurations.
+
+```bash
+umask 077
+test -e .env || cp .env.example .env
+chmod 600 .env
+nano .env
+```
+
+### 2. Configure Nginx and HTTPS
+
+The app is served at the root of a hostname. Replace `b3.example.org` in
+`setup/nginx.conf` and the command below with your actual hostname. Copy the
+template to an Nginx include directory using the commands below for Ubuntu.
+If an existing virtual host uses the same hostname, update that host instead of
+installing a duplicate.
+
+```bash
+sudo install -m 644 setup/nginx.conf /etc/nginx/conf.d/b3-production.conf
+sudo nginx -t
 sudo systemctl reload nginx
-sudo systemctl restart nginx
-sudo service nginx reload
-sudo service ngins restart
-nslookup 194.47.179.108
-
-# Access the web server using curl
-curl http://localhost
-
-# Location of nginx configuration files
-/etc/nginx/nginx.conf
-# Location of global config file
-/etc/nginx/sites-enabled/default # Location of default server block config file.
-
-sudo nano /etc/nginx/conf.d/cscloud9-108.lnu.se.conf
+sudo certbot --nginx --redirect -d b3.example.org
+sudo nginx -t
 ```
 
-```code
-server {
+The template routes HTTP requests, including `/webhook/issues`, to the app
+and forwards WebSocket upgrades at `/ws`. Certbot configures HTTPS and the
+HTTP redirect. Keep the public site's Node process stopped until HTTPS is
+configured.
 
-        server_name cscloud9-108.lnu.se;
-        index index.html;
+### 3. Run under PM2
 
-        root /var/www/html;
-
-        location / {
-                try_files $uri $uri/ =404;
-        }
-
-
-        location /crud {
-                proxy_pass http://localhost:5050;
-                proxy_http_version 1.1;
-                proxy_set_header Upgrade $http_upgrade;
-                proxy_set_header Connection 'upgrade';
-                proxy_set_header Host $host;
-                proxy_set_header X-Real-IP $remote_addr;
-                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-                proxy_set_header X-Forwarded-Proto $scheme;
-                proxy_set_header X-Forwarded-Host $host;
-                proxy_set_header X-Forwarded-Port $server_port;
-        }
-
-        location /express/ {
-                proxy_pass http://localhost:5001/;
-                proxy_http_version 1.1;
-                proxy_set_header Upgrade $http_upgrade;
-                proxy_set_header Connection 'upgrade';
-        }
-
-    listen [::]:443 ssl ipv6only=on http2; # managed by Certbot
-    listen 443 ssl http2; # managed by Certbot
-    ssl_certificate /etc/letsencrypt/live/cscloud9-108.lnu.se/fullchain.pem; # managed by Certbot
-    ssl_certificate_key /etc/letsencrypt/live/cscloud9-108.lnu.se/privkey.pem; # managed by Certbot
-    include /etc/letsencrypt/options-ssl-nginx.conf; # managed by Certbot
-    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem; # managed by Certbot
-
-}
-server {
-    if ($host = cscloud9-108.lnu.se) {
-        return 301 https://$host$request_uri;
-    } # managed by Certbot
-
-
-        listen 80;
-        listen [::]:80;
-
-        server_name cscloud9-108.lnu.se;
-    return 404; # managed by Certbot
-}
-```
+Run these commands from the directory containing `app.mjs` as the deployment
+user. Run the exact command printed by `pm2 startup` to enable startup after a
+reboot.
 
 ```bash
-sudo nano /var/www/crud/app.mjs
-```
-
-```code
-import http from 'http'
-const PORT = 5050;
-
-http.createServer((req, res) => {
-   res.writeHead(200);
-   res.end('Hello World\n')
-}).listen(PORT)
-```
-
-## Step 4 - Add TLS (HTTPS)
-
-```bash
-sudo snap install core; sudo snap refresh core
-sudo snap install --classic certbot
-sudo ln -s /snap/bin/certbot /usr/bin/certbot
-sudo certbot --nginx
-sudo certbot renew --dry-run
-
-```
-
-## Step 5 - Enable HTTP2
-
-## Step 6 - Process Manager, PM2
-
-```bash
-sudo npm i pm2 -g
-
-// Run "npm start" with port set to 5001
-PORT=5001 pm2 start npm --name B3-Production:5001 -- start
-PORT=5002 pm2 start app.js
-pm2 start api.js -i 4
-pm2 list
-pm2 logs
-pm2 monit
+NODE_ENV=production pm2 start app.mjs --name b3-production
 pm2 startup
-https://pm2.io/
-```
-
-## Step 7 - Getting the code to the server
-
-```bash
-ssh -T git@gitlab.lnu.se
-scp -r \* ubuntu@cscloud9-108.lnu.se:/var/www/B3-Production/
-```
-
-## Step 8 - Executing docker containers at the server (OPTIONAL)
-
-```bash
-sudo apt-get install ca-certificates curl
-sudo install -m 0755 -d /etc/apt/keyrings
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-sudo chmod a+r /etc/apt/keyrings/docker.asc
-
-sudo usermod -aG docker ubuntu
-sudo systemctl restart docker
-docker run -d -p 27017:27017 --name mongodb mongo:4.4.3
-```
-
-## Step 9 - Troubleshooting
-
-```bash
-systemclt reload nginx
-systemctl restart nginx
-pm2 logs --lines 100
-docker ps
-pm2 restart {ID}
-
-```
-
-## Installation
-
-1. Clone the repository:
-
-```bash
-git clone <repository-url>
-cd <repository-folder>
-
-```
-
-2. Install PM2
-
-```bash
-npm install pm2
-```
-
-3. Start your application in production mode
-
-```bash
-pm2 start src/app.js --name gitlab-webhook-app --env production
-
-```
-
-4. Save PM2 process list
-
-```bash
 pm2 save
-
 ```
 
-5. Generate startup script (for server reboots)
+After changes to the code or `.env`, run `pm2 restart b3-production`. Use
+`pm2 logs b3-production` to diagnose startup and webhook issues.
 
-```bash
-pm2 startup
-```
+### 4. Set up and verify the GitLab webhook
+
+1. Open the public HTTPS homepage, sign in, and confirm the board shows
+   issues and reports a WebSocket connection.
+2. In your issue project's **Settings → Webhooks**, set the URL to
+   `https://<your-host>/webhook/issues`. Select **Issue events** (called
+   **Work item events** on newer GitLab versions) and set **Secret token**
+   to the same value as `WEBHOOK_SECRET`. Keep SSL verification enabled.
+3. Edit an issue in GitLab. Check the webhook delivery received HTTP 200 and
+   the open homepage updated without a manual refresh.
+4. Record the verified public URL here for grading.
+
+Production URL: pending deployment.

@@ -1,6 +1,5 @@
 # webhook-integration
 
-
 Github Token: glpat-pwCzPVsP3igUotNwo1bgAm86MQp1OjRoCA.01.0y08ndu0h
 
 ## Getting started

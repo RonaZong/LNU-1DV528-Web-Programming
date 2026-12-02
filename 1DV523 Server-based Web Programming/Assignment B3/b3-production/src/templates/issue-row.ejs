@@ -1,0 +1,11 @@
+<li class="issue" data-iid="<%= issue.iid %>" data-state="<%= issue.state %>">
+  <span class="issue-number"><%= issue.iid ? '#' + issue.iid : '' %></span>
+  <span class="issue-title"><%= issue.title %></span>
+  <div class="issue-meta">
+    <span class="issue-state"><%= issue.state === 'opened' ? 'Open' : issue.state === 'closed' ? 'Closed' : issue.state %></span>
+    <% if (canEditIssues) { %>
+      <% const actionLabel = issue.state === 'closed' ? 'Reopen' : 'Close'; %>
+      <button class="issue-action" type="button" aria-label="<%= actionLabel + ' issue #' + issue.iid %>" <%= ['opened', 'closed'].includes(issue.state) ? '' : 'hidden' %>><%= actionLabel %></button>
+    <% } %>
+  </div>
+</li>

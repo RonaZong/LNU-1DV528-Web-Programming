@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node app.mjs",
-    "dev": "node --watch app.mjs",
+    "dev": "node --watch --import ./setup/development-env.mjs app.mjs",
     "start:dev": "npm run dev",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

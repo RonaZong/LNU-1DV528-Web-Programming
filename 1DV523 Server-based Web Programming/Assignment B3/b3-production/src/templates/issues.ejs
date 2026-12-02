@@ -4,19 +4,61 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GitLab issues</title>
+  <link rel="stylesheet" href="/issues.css">
   <script src="/client.js" defer></script>
 </head>
 <body>
-  <main>
-    <h1>GitLab issues</h1>
-    <p id="connection-status" role="status">Connecting WebSocket…</p>
-    <p id="update-status" role="status"></p>
-    <p id="issues-empty" <%= issues.length ? 'hidden' : '' %>>No issues yet.</p>
-      <ul id="issues-list">
+  <main class="board">
+    <header class="board-header">
+      <h1>GitLab issues</h1>
+      <div class="board-actions">
+        <p class="connection" id="connection-status" role="status">Connecting to live updates…</p>
+        <% if (authEnabled) { %>
+          <form method="post" action="/logout">
+            <button type="submit">Sign out</button>
+          </form>
+        <% } %>
+      </div>
+    </header>
+
+    <section class="issue-panel" aria-label="Issues" data-editable="<%= canEditIssues %>">
+      <div class="filters" id="issue-filters" hidden>
+        <label class="field" for="issue-search">
+          Search issues
+          <input id="issue-search" type="search" placeholder="Title or issue number">
+        </label>
+        <label class="field" for="issue-state">
+          Status
+          <select id="issue-state">
+            <option value="all">All statuses</option>
+            <option value="opened">Open</option>
+            <option value="closed">Closed</option>
+          </select>
+        </label>
+        <button id="clear-filters" type="button" disabled>Clear filters</button>
+      </div>
+
+      <div class="issue-summary">
+        <p id="issue-count" role="status"><%= issues.length %> <%= issues.length === 1 ? 'issue' : 'issues' %></p>
+        <div class="sync">
+          <p id="update-status" role="status"></p>
+          <button id="retry-update" type="button" hidden>Retry</button>
+        </div>
+      </div>
+
+      <p class="issue-feedback" id="issue-feedback" role="status" hidden></p>
+      <p class="empty" id="issues-empty" <%= issues.length ? 'hidden' : '' %>>No issues yet.</p>
+      <ul class="issue-list" id="issues-list" <%= issues.length ? '' : 'hidden' %>>
         <% for (const issue of issues) { %>
-          <li>#<%= issue.iid %> <%= issue.title %> (<%= issue.state %>)</li>
+          <%- include('issue-row', { issue, canEditIssues }) %>
         <% } %>
       </ul>
+    </section>
+
+    <template id="issue-row-template">
+      <%- include('issue-row', { issue: { iid: '', title: '', state: '' }, canEditIssues }) %>
+    </template>
+    <noscript><p>Enable JavaScript to search, filter, and receive live updates.</p></noscript>
   </main>
 </body>
 </html>

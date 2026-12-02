@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in | GitLab issues</title>
+  <link rel="stylesheet" href="/issues.css">
+</head>
+<body>
+  <main class="sign-in">
+    <h1>Sign in to the issue board</h1>
+    <form class="issue-panel sign-in-form" method="post" action="/login">
+      <% if (error) { %>
+        <p class="form-error" role="alert"><%= error %></p>
+      <% } %>
+      <label class="field" for="login-username">
+        Board username
+        <input id="login-username" name="username" autocomplete="username" required>
+      </label>
+      <label class="field" for="login-password">
+        Board password
+        <input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>
+      </label>
+      <button type="submit">Sign in</button>
+    </form>
+  </main>
+</body>
+</html>
