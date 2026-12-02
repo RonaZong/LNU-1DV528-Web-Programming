@@ -1,0 +1,8 @@
+node_modules
+package-lock.json
+
+# Preserve the archived lockfile and keep local credentials out of Git.
+!/package-lock.json
+.env
+.env.*
+!.env.example
